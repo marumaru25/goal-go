@@ -14,8 +14,9 @@ body{position:fixed;inset:0}
 button{font-family:inherit;font-size:16px;color:var(--text);touch-action:manipulation;cursor:pointer}
 #app{position:absolute;inset:0;display:grid;gap:6px;
  padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 8px);
- grid-template-columns:1fr;grid-template-rows:auto 1fr auto auto auto;grid-template-areas:"top" "board" "status" "actions" "controls"}
-#top{grid-area:top;display:flex;gap:6px}
+ grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-areas:"top" "board" "status" "actions" "controls"}
+#top{grid-area:top;display:flex;gap:6px;min-width:0}
+#status,#actions,#controls{min-width:0}
 #boardWrap{grid-area:board;position:relative;min-height:0;min-width:0;overflow:hidden}
 #board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;touch-action:none}
 #status{grid-area:status;background:var(--panel);border-radius:12px;min-height:48px;padding:6px 12px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:15px;line-height:1.35;border-left:6px solid var(--pc);transition:border-color .2s}
@@ -24,7 +25,7 @@ button{font-family:inherit;font-size:16px;color:var(--text);touch-action:manipul
 #actions{grid-area:actions;display:flex;gap:6px}
 #actions.hide{visibility:hidden}
 #controls{grid-area:controls;display:flex;gap:6px;align-items:stretch}
-.btn{height:52px;border:none;border-radius:12px;background:var(--panel2);font-weight:700;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .08s,opacity .15s}
+.btn{min-width:0;white-space:nowrap;font-size:15px;height:52px;border:none;border-radius:12px;background:var(--panel2);font-weight:700;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .08s,opacity .15s}
 .btn:active{transform:scale(.96)}
 .btn:disabled{opacity:.32;pointer-events:none}
 .btn.primary{background:var(--accent);color:#1b1b1b}
@@ -32,7 +33,7 @@ button{font-family:inherit;font-size:16px;color:var(--text);touch-action:manipul
 .btn.icon{width:52px;padding:0;font-size:22px;flex:none}
 .btn.grow{flex:1}
 .seg{flex:1;display:flex;background:var(--panel);border-radius:14px;padding:4px;gap:4px;min-width:0}
-.seg button{flex:1;min-width:0;height:44px;border:none;border-radius:10px;background:transparent;font-weight:700;font-size:15px;white-space:nowrap;color:var(--sub);transition:background .15s,color .15s}
+.seg button{flex:1;min-width:0;height:44px;border:none;border-radius:10px;background:transparent;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;color:var(--sub);transition:background .15s,color .15s}
 .seg button.on{background:var(--pc);color:#141414}
 .seg button:disabled{opacity:.35}
 .card{flex:1;min-width:0;background:var(--panel);border-radius:12px;padding:6px 8px;border:2px solid transparent;display:flex;flex-direction:column;gap:4px;opacity:.6;transition:opacity .2s,border-color .2s}
@@ -64,7 +65,7 @@ button{font-family:inherit;font-size:16px;color:var(--text);touch-action:manipul
 .title{font-size:28px;font-weight:900;text-align:center;letter-spacing:.08em;margin:0}
 .title small{display:block;font-size:12px;color:var(--sub);letter-spacing:.02em;font-weight:600;margin-top:2px}
 .seat{display:flex;align-items:center;gap:8px}
-.seat .lbl{width:84px;flex:none;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.seat .lbl{width:64px;flex:none;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
 .seat .seg button{height:38px;font-size:13px}
 .seat .seg{padding:3px}
 .big{font-size:52px;text-align:center;line-height:1}
@@ -76,7 +77,7 @@ button{font-family:inherit;font-size:16px;color:var(--text);touch-action:manipul
 .dots i{width:8px;height:8px;border-radius:50%;background:#3a4560}
 .dots i.on{background:var(--accent)}
 @media (orientation:landscape){
- #app{grid-template-columns:minmax(140px,1fr) var(--bs) minmax(190px,1fr);grid-template-rows:1fr auto auto;grid-template-areas:"top board status" "top board actions" "top board controls"}
+ #app{grid-template-columns:minmax(0,1fr) var(--bs) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;grid-template-areas:"top board status" "top board actions" "top board controls"}
  #top{flex-direction:column;justify-content:center}
  .card{flex:none}
  #status{align-self:center}
@@ -104,7 +105,7 @@ button{font-family:inherit;font-size:16px;color:var(--text);touch-action:manipul
  </div>
  <div id="controls">
   <div class="seg" id="modeSeg">
-   <button id="mMove" class="on">🚶 駒を動かす</button>
+   <button id="mMove" class="on">🚶 駒</button>
    <button id="mWall">🧱 壁を置く</button>
   </div>
   <button class="btn icon" id="bUndo" aria-label="1手もどす">↶</button>
@@ -482,7 +483,7 @@ function renderControls(){
  const h=isHumanTurn(),w=S?S.walls[S.turn]:0;
  $('mMove').classList.toggle('on',mode==='move');$('mWall').classList.toggle('on',mode==='wall');
  $('mMove').disabled=!h;$('mWall').disabled=!h||w<=0;
- $('mWall').textContent=`🧱 壁を置く（${h?w:'-'}）`;
+ $('mWall').textContent=`🧱 壁 ${h?w:'-'}`;
  $('actions').classList.toggle('hide',!(h&&mode==='wall'));
  const ok=ghost&&Q.wallCheck(S,ghost.o,ghost.r,ghost.c).ok;
  $('bPlace').disabled=!ok;$('bRot').disabled=!ghost;
@@ -689,7 +690,8 @@ function layout(){
  if(land){const bs=Math.max(220,Math.min(innerHeight-16,innerWidth-360));document.documentElement.style.setProperty('--bs',bs+'px');}
  requestAnimationFrame(()=>{const w=$('boardWrap'),s=Math.floor(Math.min(w.clientWidth,w.clientHeight));svg.style.width=s+'px';svg.style.height=s+'px';});
 }
-addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,200));
+addEventListener('resize',layout);
+try{new ResizeObserver(()=>{const w=$('boardWrap'),s=Math.floor(Math.min(w.clientWidth,w.clientHeight));if(s>0){svg.style.width=s+'px';svg.style.height=s+'px';}}).observe($('boardWrap'));}catch(e){}addEventListener('orientationchange',()=>setTimeout(layout,200));
 
 /* --- スクロール・長押し・ズームの防止 --- */
 ['gesturestart','gesturechange','contextmenu','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
