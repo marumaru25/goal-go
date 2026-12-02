@@ -314,7 +314,108 @@ const Q={
   const race=s.turn===p?(my<=opp):(my<opp);
   return (opp-my)+0.3*s.walls[p]-0.3*ow+(race?1.5:-1.5);
  },
+ // 2人用：時間制限つきの先読み（端末が速いほど深く読む）
+ mkSearch(o={}){
+ const opt=Object.assign({minGain:1,urgent:3,lone:0,budget:120,maxDepth:6,K:10,P:3,wv:0.6,tempo:0.5,noise:0,shift:true},o);
+ const now=()=>(typeof performance!=='undefined'?performance.now():Date.now());
+ let deadline=0,nodes=0;
+ const TO={};
+ function ev(s){ // 手番側から見た評価
+  const x=s.turn,y=1-x,dx=Q.dist(s,x),dy=Q.dist(s,y),wx=s.walls[x],wy=s.walls[y];
+  if(wx===0&&wy===0)return dx<=dy?50+(dy-dx):-50-(dx-dy);
+  let v=(dy-dx)+opt.tempo+opt.wv*(wx-wy);if(opt.lone){if(wx===0&&wy>0)v-=opt.lone;else if(wy===0&&wx>0)v+=opt.lone;}return v;
+ }
+ function gen(s){
+  const x=s.turn,y=1-x,dx=Q.dist(s,x),dy=Q.dist(s,y),out=[];
+  const pm=[];
+  for(const m of Q.pawnMoves(s,x)){const t=Q.apply(s,m);if(t.winner===x)return [{a:m,t,k:1e9}];pm.push({a:m,t,k:-Q.dist(t,x)});}
+  pm.sort((a,b)=>b.k-a.k);
+  for(let i=0;i<pm.length&&i<opt.P;i++)if(i===0||pm[i].k>=-dx)out.push(pm[i]);
+  if(s.walls[x]>0){
+   const seen=new Set(),ws=[];
+   const add=(o,r,c)=>{if(r<0||r>7||c<0||c>7)return;const k=o+(r*8+c);if(seen.has(k))return;seen.add(k);ws.push({t:'w',o,r,c});};
+   for(const w of Q.wallsOnPath(Q.path(s,y))){add(w.o,w.r,w.c);if(opt.shift){if(w.o==='h'){add('h',w.r,w.c-1);add('h',w.r,w.c+1);}else{add('v',w.r-1,w.c);add('v',w.r+1,w.c);}}}
+   const wl=[];
+   for(const w of ws){const t=Q.apply(s,w);if(!t)continue;const gy=Q.dist(t,y)-dy,gx=Q.dist(t,x)-dx;const sc=gy-gx;if(gy<=0)continue;if(opt.minGain>1&&sc<opt.minGain&&dy>opt.urgent&&s.walls[y]>0)continue;wl.push({a:w,t,k:sc*2+0.01});}
+   wl.sort((a,b)=>b.k-a.k);
+   for(let i=0;i<wl.length&&i<opt.K;i++)out.push(wl[i]);
+  }
+  out.sort((a,b)=>b.k-a.k);
+  return out;
+ }
+ function search(s,d,al,be){
+  if(++nodes%64===0&&now()>deadline)throw TO;
+  if(d===0)return ev(s);
+  const ch=gen(s);
+  if(ch.length&&ch[0].k===1e9)return 1e4+d;
+  let best=-1e9;
+  for(const c of ch){
+   const v=-search(c.t,d-1,-be,-al);
+   if(v>best)best=v;if(v>al)al=v;if(al>=be)break;
+  }
+  return best;
+ }
+ return function choose(s){
+  const p=s.turn;
+  const moves=Q.pawnMoves(s,p);
+  for(const m of moves)if(Q.atGoal(s,p,m.r,m.c))return m;
+  deadline=now()+opt.budget;nodes=0;
+  const root=gen(s);let bestA=root[0].a,completed=0;
+  for(let d=1;d<=opt.maxDepth;d++){
+   try{
+    let al=-1e9,ba=null,bv=-1e9;const sc=[];
+    for(const c of root){const v=-search(c.t,d-1,-1e9,-al)+(opt.noise?Math.random()*opt.noise:0);c.v=v;if(v>bv){bv=v;ba=c.a;}if(v>al)al=v;}
+    bestA=ba;completed=d;
+    root.sort((a,b)=>b.v-a.v);
+    if(bv>5000)break;
+   }catch(e){if(e!==TO)throw e;break;}
+  }
+  choose.lastDepth=completed;choose.nodes=nodes;
+  return bestA;
+ };
+},
+ // 4人用：トップを止める判断つき
+ mk4(o={}){
+ const opt=Object.assign({imminent:1,stopAt:4,threat:4,wv:0.6,minGain:2,urgent:3,noise:0.05},o);
+ function score(t,p){
+  if(t.winner>=0)return t.winner===p?1e5:-1e5;
+  const my=Q.dist(t,p);let best=1e9,sum=0;
+  for(let q=0;q<t.n;q++){if(q===p)continue;const d=Q.dist(t,q);if(d<best)best=d;sum+=d;}
+  return (best-my)+0.15*sum/(t.n-1)+opt.wv*t.walls[p]-(best<=my?opt.threat*(my-best+1):0);
+ }
+ return function(s){
+  const p=s.turn,moves=Q.pawnMoves(s,p);
+  for(const m of moves)if(Q.atGoal(s,p,m.r,m.c))return m;
+  // トップが自分より先にゴールしそうなら、まず止める
+  if(s.walls[p]>0){
+   const myd=Q.dist(s,p);let lq=-1,ld=1e9;
+   for(let q=0;q<s.n;q++){if(q===p)continue;const d=Q.dist(s,q);if(d<ld){ld=d;lq=q;}}
+   if((ld<myd||ld<=opt.imminent)&&ld<=opt.stopAt){
+    let bw=null,bg=0;
+    for(const w of Q.wallsOnPath(Q.path(s,lq))){const t=Q.apply(s,w);if(!t)continue;const g=Q.dist(t,lq)-ld-(Q.dist(t,p)-myd)*0.5+Math.random()*opt.noise;if(g>bg){bg=g;bw=w;}}
+    if(bw&&bg>=1)return bw;
+   }
+  }
+  let best=null,bv=-1e9;
+  for(const m of moves){const v=score(Q.apply(s,m),p)+Math.random()*opt.noise;if(v>bv){bv=v;best=m;}}
+  if(s.walls[p]>0){
+   const myd=Q.dist(s,p);
+   for(let q=0;q<s.n;q++){if(q===p)continue;const dq=Q.dist(s,q);
+    for(const w of Q.wallsOnPath(Q.path(s,q))){const t=Q.apply(s,w);if(!t)continue;
+     const g=Q.dist(t,q)-dq-(Q.dist(t,p)-myd);if(g<opt.minGain&&dq>opt.urgent&&dq>myd)continue;
+     const v=score(t,p)+Math.random()*opt.noise;if(v>bv){bv=v;best=w;}}}
+  }
+  return best;
+ };
+},
  choose(s,level){
+  if(level!=='easy'){
+   if(s.n===2){const k=level==='hard'?'_h2':'_n2';Q[k]=Q[k]||Q.mkSearch(level==='hard'?{budget:300,noise:0.05,wv:2.25,minGain:2}:{maxDepth:2,wv:1.5,noise:0.8,K:6,budget:150});return Q[k](s);}
+   const k=level==='hard'?'_h4':'_n4';Q[k]=Q[k]||Q.mk4(level==='hard'?{imminent:1,stopAt:6,noise:0.05}:{imminent:1,stopAt:4,noise:0.6});return Q[k](s);
+  }
+  return Q.chooseOld(s,level);
+ },
+ chooseOld(s,level){
   const p=s.turn,moves=Q.pawnMoves(s,p);
   for(const m of moves)if(Q.atGoal(s,p,m.r,m.c))return m;
   const R=()=>Math.random()*0.02;
